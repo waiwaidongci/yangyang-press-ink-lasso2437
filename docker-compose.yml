@@ -9,6 +9,8 @@ x-runtime: &runtime
     JWT_SECRET: ${JWT_SECRET:-}
     SEED_DEMO: ${SEED_DEMO:-false}
     DEMO_PASSWORD: ${DEMO_PASSWORD:-}
+    # Set true only for stateless local tests; production keeps PostgreSQL strips.
+    MEMORY_REGISTRY: ${MEMORY_REGISTRY:-false}
 
 services:
   backend:

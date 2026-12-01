@@ -48,6 +48,18 @@ curl --fail http://127.0.0.1:18275/api/auth/login \
 按 `selection_status` 返回分组数量和复核数，可把 `group_totals` 中的键传给 `group` 取得组内分页。
 响应包含原始观测批次 SHA-256，便于下游追踪。
 
+## 两台印机共用一份调墨表
+
+press-a 与 press-b 共用同一套调墨字段：拟合池收两台的试片，盲验各机只用本机片。该工作流在 `/api/press-ink` 下独立于单机 `/api/runs`，规则如下。
+
+1. **共用拟合、分机盲验。** `POST /api/press-ink/claims/fit` 跨两台轮流领取拟合片（每台都需达到最少 5 片），`POST /api/press-ink/claims/blind/{press_code}` 只领本机片。`POST /api/press-ink/evaluation` 用合并池拟合**同一个** Lasso+Ridge 模型，再分别在两台各自的盲样上计算 `holdout_density_mae`。
+2. **补录去重，拟合片不入任何盲池。** 试片按物理 `id` 全局唯一，补录批次重复送同一片只合并不新增；同一片改挂另一台会被拒绝并保留原机归属。用途一旦确认即不可变，进过拟合池的片对任一台盲验都不可见。
+3. **晚到密度归原机，收齐才盲验。** 入库允许 `density` 为空；盲样可先领取，密度经 `POST /api/press-ink/strips/{id}/density` 后补，机台与用途都不变。任一台盲样未收齐密度时，交接动作为 `wait_for_late_density_records`，不产出误差结论。
+4. **先确认先得。** 拟合取片与领盲样并发撞上同一片时，以数据库行锁（内存仓储为锁）保证首个确认用途的事务胜出，败方自动顺延取下一张合格片；没有合格片则返回 `waiting`，由调用方收齐后重试，绝不复用已占用片。
+5. **两台都过原门槛才放行。** 交接结果 `handoff.presses` 携带同一模型在两台盲样上的留出误差，门槛仍是 `holdout_density_mae <= 0.2`（`scope=per_press_both_required`）。任一台未达标即 `eligible=false`，测项不发布。
+
+生产环境用 PostgreSQL 表 `ink_strips`（迁移 `003_press_shared_table.sql`，行锁 + 全局确认序号 `ink_strips_claim_seq`）；设置 `MEMORY_REGISTRY=true` 可切换到进程内仓储用于无状态测试。试片字段范围与单机观测契约一致，密度额外允许为空。
+
 ## 观测与算法
 
 每行均需提供批次内唯一的 `id`。范围、参数默认值和错误由 `/api/workflow` 与 API 共同约束。

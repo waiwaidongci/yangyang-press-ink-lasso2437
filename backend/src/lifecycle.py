@@ -13,6 +13,12 @@ async def lifespan(_app):
     pool.open(wait=True)
     try:
         migrate()
+        if settings.memory_registry:
+            from src.domain.registry_memory import InMemoryStripRegistry
+            _app.state.registry = InMemoryStripRegistry()
+        else:
+            from src.models.press_strips import PostgresStripRegistry
+            _app.state.registry = PostgresStripRegistry()
         if settings.seed_demo:
             from scripts.seed_demo import seed
             try:

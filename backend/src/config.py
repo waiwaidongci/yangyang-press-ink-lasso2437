@@ -11,6 +11,8 @@ class Settings:
     token_seconds: int = int(os.getenv("TOKEN_SECONDS", "3600"))
     seed_demo: bool = os.getenv("SEED_DEMO", "").lower() == "true"
     demo_password: str = os.getenv("DEMO_PASSWORD", "")
+    # In-memory strips are for local/stateless tests; deployments use PostgreSQL.
+    memory_registry: bool = os.getenv("MEMORY_REGISTRY", "").lower() == "true"
 
     def validate(self) -> None:
         if len(self.jwt_secret) < 32:
